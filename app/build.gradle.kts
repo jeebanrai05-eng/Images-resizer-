@@ -142,3 +142,26 @@ dependencies {
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+gradle.taskGraph.whenReady {
+  val hasReleaseTask =
+    allTasks.any {
+      it.project == project &&
+        (it.name.contains("Release", ignoreCase = false) &&
+          (it.name.startsWith("assemble") ||
+            it.name.startsWith("bundle") ||
+            it.name.startsWith("package") ||
+            it.name.startsWith("sign")))
+    }
+  if (hasReleaseTask) {
+    val ksPath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+    val ksFile = file(ksPath)
+    val storePass = System.getenv("STORE_PASSWORD")
+    val keyPass = System.getenv("KEY_PASSWORD")
+    if (!ksFile.exists() || storePass.isNullOrBlank() || keyPass.isNullOrBlank()) {
+      throw GradleException(
+        "Release signing credentials missing. Provide KEYSTORE_PATH (or my-upload-key.jks in root), STORE_PASSWORD, and KEY_PASSWORD.",
+      )
+    }
+  }
+}
