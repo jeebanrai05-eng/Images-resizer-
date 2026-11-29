@@ -1,0 +1,6 @@
+{
+  "name": "PixelScale",
+  "description": "Resize, compress, and convert images locally with live before-and-after preview and batch ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
