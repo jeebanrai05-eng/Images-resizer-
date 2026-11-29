@@ -46,7 +46,6 @@ jobs:
 
   release-apk:
     name: Build & Release Signed APK
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -74,7 +73,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "Missing KEYSTORE_BASE64 secret in GitHub repository settings."
+            echo "Missing KEYSTORE_BASE64 secret in GitHub Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
@@ -86,10 +85,30 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon
 
-      - name: Prepare release APK
+      - name: Package APK & update release metadata
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          REPO: ${{ github.repository }}
         run: |
           TAG_NAME="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || steps.meta.outputs.tag }}"
-          cp app/build/outputs/apk/release/app-release.apk "PixelScale-${TAG_NAME}.apk"
+          APK_FILE="PixelScale-${TAG_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_FILE"
+          SHA256_APK=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          CERT_INFO=$(keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PASSWORD" 2>/dev/null || true)
+          CERT_SHA1=$(echo "$CERT_INFO" | awk -F': ' '/SHA1:/{print $2; exit}')
+          CERT_SHA256=$(echo "$CERT_INFO" | awk -F': ' '/SHA256:/{print $2; exit}')
+          export TAG_NAME APK_FILE SHA256_APK CERT_SHA1 CERT_SHA256
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("version.json", "utf8"));
+            data.tag = process.env.TAG_NAME;
+            data.apkName = process.env.APK_FILE;
+            data.downloadUrl = `https://github.com/${process.env.REPO}/releases/download/${process.env.TAG_NAME}/${process.env.APK_FILE}`;
+            data.sha256 = process.env.SHA256_APK;
+            data.certSha1 = process.env.CERT_SHA1;
+            data.certSha256 = process.env.CERT_SHA256;
+            fs.writeFileSync("version.json", JSON.stringify(data, null, 2) + "\n");
+          '
           echo "release_tag=$TAG_NAME" >> "$GITHUB_ENV"
 
       - name: Publish GitHub Release
